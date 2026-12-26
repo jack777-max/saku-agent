@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saku, your pocket chief of staff on a Sprite</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1020; --card:#171b31; --ink:#f2f0e6; --muted:#a7aacd; --accent:#ffb454; --accent2:#7ee0b8; --line:#2a2f4d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(900px 500px at 80% -10%, #2b2350, var(--bg)); color: var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
+  .badge { display:inline-block; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--accent2); font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+  h1 { font-size: clamp(34px, 7vw, 54px); line-height:1.02; margin:14px 0 8px; }
+  h1 .saku { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 17px; line-height:1.5; max-width: 60ch; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; margin-top:18px; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
+  textarea { width:100%; min-height:120px; background:#0f1226; color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:12px; font-size:16px; resize:vertical; }
+  button { margin-top:12px; background: var(--accent); color:#241703; border:0; border-radius:999px; padding:12px 22px; font-size:16px; font-weight:700; cursor:pointer; }
+  button:active { transform: translateY(1px); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+  .stat { flex:1 1 140px; background:#0f1226; border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .stat b { display:block; font-size:24px; color:var(--accent2); }
+  .stat span { color:var(--muted); font-size:13px; }
+  ul { padding-left: 18px; line-height:1.55; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); margin-left:6px; white-space:nowrap; }
+  .pill.high { color:#ff9d9d; border-color:#5d2b2b; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; color:var(--muted); word-break:break-all; }
+  footer { color:var(--muted); margin-top:26px; font-size:14px; line-height:1.6; }
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">Fly.io Hack-mas 2026</span>
+  <h1><span class="saku">Saku</span>, the pocket chief of staff that lives on a Sprite.</h1>
+  <p class="sub">Built for people who run their whole life from a phone. Paste a messy note. Saku pulls out the tasks, deadlines and money, remembers them on its Sprite disk while it sleeps, and files the actions as GitHub issues through a Sprites connector. Your GitHub token never enters this machine.</p>
+
+  <section class="card">
+    <label for="note"><strong>Drop a messy note</strong></label>
+    <textarea id="note">besok bayar listrik Rp450rb, jangan lupa. kirim invoice ke klien $300 hari ini. cek deploy Padhaus minggu depan. beli susu dan telur.</textarea>
+    <button id="go">Saku, sort this out</button>
+    <div class="row">
+      <div class="stat"><b id="st-open">–</b><span>open tasks remembered</span></div>
+      <div class="stat"><b id="st-today">–</b><span>due today</span></div>
+      <div class="stat"><b id="st-outbox">–</b><span>issues queued in outbox</span></div>
+    </div>
+    <div id="result"></div>
+  </section>
+
+  <section class="card">
+    <strong>Where am I running?</strong>
+    <p class="mono" id="health">checking…</p>
+  </section>
+
+  <footer>
+    Runs on a Fly Sprite. Uses a Sprites connector for GitHub, so the credential stays in Fly's control plane and this agent can be prompt-injected all day without leaking a key it does not have. Memory is a JSON file on the Sprite's persistent disk, so Saku wakes up remembering.
+  </footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function refresh(){
+  const d = await (await fetch('/api/digest')).json();
+  $('st-open').textContent = d.open_tasks;
+  $('st-today').textContent = d.due_today.length;
+  $('st-outbox').textContent = d.outbox_pending;
+  const h = await (await fetch('/health')).json();
+  $('health').textContent = h.on_sprite
+    ? 'On a Sprite. Connector gateway: ' + h.connector_gateway + ' · connectors seen: ' + (h.connectors_seen.join(', ') || 'none granted yet') + ' · secrets on this machine: ' + h.secrets_on_this_machine
+    : 'Local dev mode. Connector gateway unreachable, issues queue in the outbox instead of pretending to send. On a Sprite this same code files them for real.';
+}
+$('go').onclick = async () => {
+  const r = await fetch('/api/capture', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({note: $('note').value})});
+  const data = await r.json();
+  if (!r.ok) { $('result').innerHTML = '<p>' + esc(data.error || 'failed') + '</p>'; return; }
+  const items = data.entry.items.map(i =>
+    '<li>' + esc(i.text) +
+    '<span class="pill">' + esc(i.kind) + '</span>' +
+    (i.due ? '<span class="pill">due ' + esc(i.due) + '</span>' : '') +
+    (i.priority === 'high' ? '<span class="pill high">high</span>' : '') +
+    i.money.map(m => '<span class="pill">' + esc(m.raw) + '</span>').join('') +
+    '</li>').join('');
+  const filed = data.filed.map(f => '<li>' + esc(f.title) + ' — ' + (f.sent ? 'filed: ' + esc(f.url || '') : esc(f.reason || 'queued')) + '</li>').join('');
+  $('result').innerHTML = '<h3>Saku understood</h3><ul>' + items + '</ul>' + (filed ? '<h3>Actions</h3><ul>' + filed + '</ul>' : '');
+  refresh();
+};
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"description":"Saku, a pocket chief of staff that lives on a Fly Sprite and never holds your keys","engines":{"node":">=18"},"name":"saku-agent","private":true,"scripts":{"start":"node server.js","test":"node --test test/parser.test.js"},"type":"commonjs","version":"0.1.0"}
